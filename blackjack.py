@@ -1,8 +1,6 @@
 import random
-import os
-import time
 
-SUITS = ["Spades", "Clubs", "Diamonds", "Hearts"]
+SUITS = ["spades", "clubs", "diamonds", "hearts"]
 VALUES = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "Jack", "Queen", "King", "Ace"]
 
 class Card():
@@ -28,9 +26,11 @@ class Deck():
         random.shuffle(self._cards)
 
     def deal_card(self):
-        if self._cards:
-            return self._cards.pop()
-        return None
+        if not self._cards:
+            self._cards = [Card(value, suit) for suit in SUITS for value in VALUES]
+            self.shuffle()
+        
+        return self._cards.pop()
     
 
 class Player():
@@ -58,103 +58,97 @@ class Player():
             self._score -= 10
             ace_count -= 1
 
-    def show_hand(self, reveal_first_card = False):
-        if self.is_dealer and not reveal_first_card:
-            return ["1. [Hidden Card]", f"2. {self._hand[1]}"]
-        else:
-            lines = [f"{i+1}. {card}" for i, card in enumerate(self._hand)]
-            lines.append(f"Total score: {self._score}")
-            return lines
+    def clear_hand(self):
+        self._hand = []
+        self._score = 0
 
 class Game():
     def __init__(self):
         self.deck = Deck()
         self.player = Player(self.deck)
         self.dealer = Player(self.deck, is_dealer = True)
+        self.is_player_turn = False
+        self.is_game_over = False
+        self.game_result = ""
 
-    def _clear_screen(self):
-        os.system('cls' if os.name == 'nt' else 'clear')
+    def start_game(self):
+        self.deck = Deck()
+        self.player.clear_hand()
+        self.dealer.clear_hand()
+        self.player._deck = self.deck
+        self.dealer._deck = self.deck
 
-    def _display_table(self, reveal_first_card=False):
-        self._clear_screen()
-        print("┌──────────────────── BLACKJACK ────────────────────┐")
-        print(f"│ {'Player\'s Hand:':<50}│")
-        for line in self.player.show_hand(True):
-            print(f"│ {line:<50}│")
-        print("├───────────────────────────────────────────────────┤")
-        print(f"│ {'Dealer\'s Hand:':<50}│")
-        for line in self.dealer.show_hand(reveal_first_card):
-            print(f"│ {line:<50}│")
-        print("└───────────────────────────────────────────────────┘")
+        self.is_player_turn = True
+        self.is_game_over = False
+        self.game_result = ""
 
-    def _player_turn(self):
-        while self.player.score < 21:
-            choice = input("Do you want to 'stand' or to 'hit'?").lower()
-            if choice == "hit":
-                self.player.hit()
-                self._display_table()
-            elif choice == "stand":
-                break
-            else:
-                print("Invalid input. Please enter 'stand' or 'hit'.")
+        self.player.hit()
+        self.player.hit()
+        self.dealer.hit()
+        self.dealer.hit()
+
+        self._check_for_blackjack()
+    
+    def player_stand(self):
+        if self.is_game_over or not self.is_player_turn:
+            return
+        
+        self.is_player_turn = False
+        self._dealer_turn()
+    
+    def player_turn(self):
+        if self.is_game_over or not self.is_player_turn:
+            return
+        
+        self.player.hit()
+
+        if self.player.score > 21:
+            self.is_player_turn = False
+            self.is_game_over = True
+            self.game_result = "You busted. Dealer wins!"
+        elif self.player.score == 21:
+            self.player_stand()
         
     def _dealer_turn(self):
-        self._display_table(reveal_first_card=True)
-        while self.dealer.score < 17:
-            print("Dealer hits...")
-            time.sleep(1.5)
-            self.dealer.hit()
-            self._display_table(reveal_first_card=True)
-
-    def _determine_winner(self):
-        if self.player.score > 21:
-            print("You busted. Dealer wins!")
-        elif self.dealer.score > 21:
-            print("Dealer busted. You win!")
-        elif self.dealer.score > self.player.score:
-            print("Dealer wins!")
-        elif self.player.score > self.dealer.score:
-            print("Congratulations, you win!")
-        else:
-            print("It is a tie!")
-
-    def _check_for_blackjack(self):
-        player_has_blackjack = self.player.score == 21
-        dealer_has_blackjack = self.dealer.score == 21
-        
-        if player_has_blackjack or dealer_has_blackjack:
-            if player_has_blackjack and dealer_has_blackjack:
-                print("It is a tie!")
-            elif player_has_blackjack:
-                print("Congratulations, you win!")
-            else:
-                print("Dealer wins!")
-            return True
-        return False
-
-    def play(self):
-        self.player.hit()
-        self.player.hit()
-        self.dealer.hit()
-        self.dealer.hit()
-
-        self._display_table()
-        game_over = self._check_for_blackjack()
-        if game_over:
+        if self.is_game_over:
             return
 
-        self._player_turn()         
-        if self.player.score <= 21:
-            self._dealer_turn()
-
+        while self.dealer.score < 17:
+            self.dealer.hit()
         self._determine_winner()
+
+    def _determine_winner(self):
+        if self.is_game_over:
+            return
         
+        self.is_game_over = True
+        self.is_player_turn = False
 
-if __name__ == "__main__":
-    while True:
-        game = Game()
-        game.play()
+        if self.player.score > 21:
+            self.game_result = "You busted. Dealer wins!"
+        elif self.dealer.score > 21:
+           self.game_result = "Dealer busted. You win!"
+        elif self.dealer.score > self.player.score:
+            self.game_result = "Dealer wins!"
+        elif self.player.score > self.dealer.score:
+            self.game_result = "Congratulations, you win!"
+        else:
+            self.game_result = "It is a tie!"
 
-        again = input("Do you want to play another round? (yes/no):").lower()
-        if again != 'yes':
-            break
+    def _check_for_blackjack(self):
+        player_has_blackjack = self.player.score == 21 and len(self.player._hand) == 2
+        dealer_has_blackjack = self.dealer.score == 21 and len(self.dealer._hand) == 2
+        
+        if player_has_blackjack or dealer_has_blackjack:
+            self.is_game_over = True
+            self.is_player_turn = False
+            
+            if player_has_blackjack and dealer_has_blackjack:
+                self.game_result = "It is a tie!"
+            elif player_has_blackjack:
+                self.game_result = "Congratulations, you win!"
+            else:
+                self.game_result = "Dealer wins!"
+                
+            return True
+        return False
